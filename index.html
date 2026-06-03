@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VaultKey - Password Manager</title>
+  
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="app">
+  <div id="lockScreen" class="lock-screen flex-col-center">
+    <div class="logo-box flex-center">
+      <svg width="32" height="32" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round">
+        <rect x="8" y="13" width="16" height="11" rx="2"/>
+        <path d="M12 13v-3a4 4 0 018 0v3"/>
+      </svg>
+    </div>
+    
+    <h1 class="main-title">VaultKey</h1>
+    <p class="main-subtitle">Administrador de contraseñas cifrado con AES-256 + Argon2</p>
+    
+    <div class="auth-container">
+      
+      <div id="setupView" class="hidden">
+        <p class="setup-warning">Primera vez: crea tu contraseña maestra. <strong>No podrás recuperarla.</strong></p>
+        <input type="password" id="setupPass" class="mb-sm" placeholder="Contraseña maestra nueva">
+        <input type="password" id="setupPass2" class="mb-md" placeholder="Confirmar contraseña maestra">
+        
+        <div class="strength-bar-wrapper mb-md">
+          <div id="strengthFill" class="strength-bar-fill"></div>
+        </div>
+        <button class="btn-primary w-full" onclick="setupVault()">Crear Vault</button>
+      </div>
+      
+      <div id="loginView">
+        <input type="password" id="masterPass" class="mb-md" placeholder="Contraseña maestra" onkeydown="if(event.key==='Enter')unlock()">
+        <button class="btn-primary w-full" onclick="unlock()">Desbloquear</button>
+        <p id="lockErr" class="error-text mt-sm hidden text-center"></p>
+      </div>
+      
+      <div class="tech-footer text-center">
+        <div class="tech-badges-row flex-center mb-xs">
+          <span class="tech-dot tech-dot-green"></span> AES-256-GCM
+          <span class="tech-dot tech-dot-blue ml-sm"></span> Argon2id (PBKDF)
+        </div>
+        Todo cifrado localmente. Cero datos en servidores.
+      </div>
+    </div>
+  </div>
+
+  <div id="mainApp" class="app-container hidden flex-col">
+    
+    <div class="app-header flex-between">
+      <div class="app-header-left flex-align-center">
+        <div class="app-logo-small flex-center">
+          <svg width="16" height="16" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round">
+            <rect x="4" y="7" width="8" height="6" rx="1"/>
+            <path d="M6 7V5a2 2 0 014 0v2"/>
+          </svg>
+        </div>
+        <span class="app-title">VaultKey</span>
+        <span id="itemCount" class="item-count text-muted">0 entradas</span>
+      </div>
+      <div class="app-header-actions">
+        <button class="btn-ghost btn-sm" onclick="showTab('generator')">🎲 Generar</button>
+        <button class="btn-primary btn-sm" onclick="showAddModal()">+ Añadir</button>
+        <button class="btn-ghost icon-btn" onclick="lockVault()" title="Bloquear">🔒</button>
+      </div>
+    </div>
+    
+    <div class="toolbar flex-align-center">
+      <div class="search-wrapper">
+        <svg class="search-icon text-muted" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/>
+        </svg>
+        <input id="searchInput" class="search-input w-full" type="text" placeholder="Buscar contraseñas..." oninput="renderVault()">
+      </div>
+      <select id="catFilter" class="filter-select" onchange="renderVault()">
+        <option value="">Todas</option>
+        <option value="web">Web</option>
+        <option value="email">Email</option>
+        <option value="bank">Banco</option>
+        <option value="app">App</option>
+        <option value="other">Otro</option>
+      </select>
+    </div>
+    
+    <div id="vaultTab" class="tab-content scrollable">
+      <div id="vaultList"></div>
+    </div>
+    
+    <div id="generatorTab" class="tab-content hidden flex-col">
+      <h2 class="section-title">Generador de contraseñas</h2>
+      
+      <div class="generator-card mb-md">
+        <div id="genOutput" class="generator-output mb-md">—</div>
+        <div class="flex-gap-sm">
+          <button class="btn-primary flex-1" onclick="generatePassword()">Generar nueva</button>
+          <button class="btn-ghost" onclick="copyGen()">Copiar</button>
+        </div>
+      </div>
+      
+      <div class="form-grid">
+        <div>
+          <label class="form-label text-muted">Longitud: <span id="lenVal">16</span></label>
+          <input type="range" min="8" max="64" value="16" id="genLen" class="w-full range-slider" oninput="document.getElementById('lenVal').textContent=this.value;generatePassword()">
+        </div>
+        <div class="generator-options-grid">
+          <label class="checkbox-label"><input type="checkbox" id="useUpper" checked onchange="generatePassword()"> Mayúsculas (A-Z)</label>
+          <label class="checkbox-label"><input type="checkbox" id="useLower" checked onchange="generatePassword()"> Minúsculas (a-z)</label>
+          <label class="checkbox-label"><input type="checkbox" id="useNum" checked onchange="generatePassword()"> Números (0-9)</label>
+          <label class="checkbox-label"><input type="checkbox" id="useSym" onchange="generatePassword()"> Símbolos (!@#$)</label>
+        </div>
+      </div>
+      
+      <p id="genStrength" class="text-sm text-muted mt-lg"></p>
+      <button class="btn-ghost w-full mt-md" onclick="showTab('vault')">← Volver al vault</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalOverlay" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-header flex-between mb-lg">
+      <h2 id="modalTitle" class="modal-title">Añadir entrada</h2>
+      <button class="btn-ghost icon-btn" onclick="closeModal()">✕</button>
+    </div>
+    
+    <div class="form-grid">
+      <div>
+        <label class="form-label text-muted">Nombre *</label>
+        <input id="fName" type="text" placeholder="Ej: Gmail personal">
+      </div>
+      <div>
+        <label class="form-label text-muted">URL</label>
+        <input id="fUrl" type="text" placeholder="https://gmail.com">
+      </div>
+      <div>
+        <label class="form-label text-muted">Usuario / Email *</label>
+        <input id="fUser" type="text" placeholder="usuario@ejemplo.com">
+      </div>
+      <div>
+        <label class="form-label text-muted">Contraseña *</label>
+        <div class="password-input-wrapper">
+          <input id="fPass" type="password" placeholder="Contraseña">
+          <div class="password-actions flex-align-center">
+            <button class="icon-action text-muted" onclick="toggleFPass()">👁</button>
+            <button class="icon-action text-accent" onclick="autoFillPass()">🎲</button>
+          </div>
+        </div>
+        <div class="strength-bar-wrapper mt-xs">
+          <div id="passStrengthFill" class="strength-bar-fill transition-all"></div>
+        </div>
+        <p id="passStrengthLabel" class="text-xs text-muted mt-xs"></p>
+      </div>
+      <div>
+        <label class="form-label text-muted">Categoría</label>
+        <select id="fCat" class="w-full">
+          <option value="web">Web</option>
+          <option value="email">Email</option>
+          <option value="bank">Banco</option>
+          <option value="app">App</option>
+          <option value="other">Otro</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-muted">Notas</label>
+        <textarea id="fNotes" rows="2" class="form-textarea w-full" placeholder="Notas adicionales..."></textarea>
+      </div>
+    </div>
+    
+    <div class="flex-gap-sm mt-lg">
+      <button class="btn-ghost flex-1" onclick="closeModal()">Cancelar</button>
+      <button class="btn-primary flex-1" onclick="saveEntry()">Guardar cifrado</button>
+    </div>
+    <p id="modalErr" class="error-text text-sm mt-sm hidden"></p>
+  </div>
+</div>
+
+<div id="viewOverlay" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-header flex-between mb-lg">
+      <h2 id="viewTitle" class="modal-title"></h2>
+      <button class="btn-ghost icon-btn" onclick="closeView()">✕</button>
+    </div>
+
+    <div id="viewAuthStep">
+      <div class="auth-step-card mb-lg flex-align-center">
+        <span class="auth-step-icon">🔐</span>
+        <div>
+          <p class="auth-step-title">Verificación requerida</p>
+          <p class="text-xs text-muted">Ingresa tu contraseña maestra para ver esta entrada</p>
+        </div>
+      </div>
+      <input type="password" id="viewMasterPass" class="mb-sm w-full" placeholder="Contraseña maestra" onkeydown="if(event.key==='Enter')verifyAndView()">
+      <p id="viewAuthErr" class="error-text text-sm mb-sm hidden">Contraseña incorrecta</p>
+      <div class="flex-gap-sm">
+        <button class="btn-ghost flex-1" onclick="closeView()">Cancelar</button>
+        <button class="btn-primary flex-1" onclick="verifyAndView()">Verificar</button>
+      </div>
+    </div>
+
+    <div id="viewContentStep" class="hidden">
+      <div id="viewContent" class="view-content-grid"></div>
+      <div class="flex-gap-sm mt-lg">
+        <button class="btn-danger flex-1" onclick="deleteEntry()">Eliminar</button>
+        <button class="btn-ghost flex-1" onclick="editEntry()">Editar</button>
+        <button class="btn-primary flex-1" onclick="closeView()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="copyOverlay" class="overlay hidden">
+  <div class="modal copy-modal">
+    <div class="copy-modal-header text-center mb-lg">
+      <div class="copy-icon">🔑</div>
+      <h2 class="modal-title mb-xs">Confirmar identidad</h2>
+      <p class="text-sm text-muted">Ingresa tu contraseña maestra para copiar esta contraseña</p>
+    </div>
+    <input type="password" id="copyMasterPass" class="mb-sm w-full" placeholder="Contraseña maestra" onkeydown="if(event.key==='Enter')verifyAndCopy()">
+    <p id="copyAuthErr" class="error-text text-sm mb-sm hidden">Contraseña incorrecta</p>
+    <div class="flex-gap-sm">
+      <button class="btn-ghost flex-1" onclick="closeCopyModal()">Cancelar</button>
+      <button class="btn-primary flex-1" onclick="verifyAndCopy()">Copiar contraseña</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast-notification hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
